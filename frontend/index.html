@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>API Request Dashboard</h1>
+        
+        <div class="stats">
+            <h2>Average Response Time</h2>
+            <p id="avgTime">--</p>
+        </div>
+
+        <div class="section">
+            <h2>Add New Log</h2>
+            <form id="logForm">
+                <input type="text" id="user" placeholder="User" required>
+                <input type="text" id="endpoint" placeholder="Endpoint (e.g., /api/users)" required>
+                <input type="number" id="responseTime" placeholder="Response Time (ms)" step="0.01" required>
+                <button type="submit">Add Log</button>
+            </form>
+            <p id="message"></p>
+        </div>
+
+        <div class="section">
+            <h2>Request Logs</h2>
+            <button onclick="loadLogs()">Refresh</button>
+            <div id="logs"></div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://127.0.0.1:8000/api';
+
+        async function loadAverage() {
+            try {
+                const res = await fetch(`${API}/requests/average`);
+                const data = await res.json();
+                document.getElementById('avgTime').textContent = 
+                    (data.average_response_time || 0).toFixed(2) + ' ms';
+            } catch (err) {
+                document.getElementById('avgTime').textContent = 'Error';
+            }
+        }
+
+        async function loadLogs() {
+            try {
+                const res = await fetch(`${API}/requests/list`);
+                const logs = await res.json();
+                const container = document.getElementById('logs');
+                
+                if (logs.length === 0) {
+                    container.innerHTML = '<p>No logs yet</p>';
+                    return;
+                }
+
+                container.innerHTML = logs.map(log => `
+                    <div class="log">
+                        <strong>${log.user}</strong> - ${log.endpoint}
+                        <span>${log.response_time} ms</span>
+                        <small>${new Date(log.created_at).toLocaleString()}</small>
+                    </div>
+                `).join('');
+            } catch (err) {
+                document.getElementById('logs').innerHTML = '<p>Error loading logs</p>';
+            }
+        }
+
+        document.getElementById('logForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msg = document.getElementById('message');
+            
+            try {
+                const res = await fetch(`${API}/requests`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        user: document.getElementById('user').value,
+                        endpoint: document.getElementById('endpoint').value,
+                        response_time: parseFloat(document.getElementById('responseTime').value)
+                    })
+                });
+
+                if (res.ok) {
+                    msg.textContent = 'Log added!';
+                    msg.className = 'success';
+                    document.getElementById('logForm').reset();
+                    loadLogs();
+                    loadAverage();
+                } else {
+                    msg.textContent = 'Error adding log';
+                    msg.className = 'error';
+                }
+            } catch (err) {
+                msg.textContent = 'Error: ' + err.message;
+                msg.className = 'error';
+            }
+
+            setTimeout(() => msg.textContent = '', 3000);
+        });
+
+        // Load on start
+        loadLogs();
+        loadAverage();
+        setInterval(loadAverage, 10000);
+    </script>
+</body>
+</html>
